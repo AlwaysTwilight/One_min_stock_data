@@ -1,0 +1,40 @@
+name: fetch-1min
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 */6 * * *'      # a new 5h45m slice every 6 hours; each run resumes from the done-list on Drive
+permissions:
+  contents: write
+concurrency:
+  group: fetch1min
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: 'pip' }
+      - run: pip install -r requirements.txt
+      - name: Install rclone and Drive config
+        run: |
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          mkdir -p ~/.config/rclone
+          echo "${{ secrets.RCLONE_CONF_B64 }}" | base64 -d > ~/.config/rclone/rclone.conf
+          rclone lsd gdrive: | head -3
+      - name: Download a slice
+        env:
+          ANGEL_API_KEY: ${{ secrets.ANGEL_API_KEY }}
+          ANGEL_CLIENT_ID: ${{ secrets.ANGEL_CLIENT_ID }}
+          ANGEL_PIN: ${{ secrets.ANGEL_PIN }}
+          ANGEL_TOTP_SECRET: ${{ secrets.ANGEL_TOTP_SECRET }}
+        run: python fetch_1min_slice.py --rclone gdrive:intraday_1min --max-minutes 335 --workers 2 --rps 0.7
+      - name: Update progress.json
+        if: always()
+        run: |
+          DONE=$(rclone cat gdrive:intraday_1min/_done.txt 2>/dev/null | grep -c . || echo 0)
+          TOTAL=$(python -c "import requests;print(len({r['symbol'] for r in requests.get('https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json',timeout=120).json() if r.get('exch_seg')=='NSE' and r.get('symbol','').endswith('-EQ') and 'NSETEST' not in r['symbol']}))")
+          echo "{\"done\": $DONE, \"total\": $TOTAL, \"updated\": \"$(date -u +%Y-%m-%d\ %H:%M)Z\"}" > progress.json
+          git config user.name fetch-bot; git config user.email bot@users.noreply.github.com
+          git add progress.json; git commit -m "progress" || true; git pull --rebase -q || true; git push || true
