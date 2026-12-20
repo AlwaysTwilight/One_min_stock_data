@@ -1,0 +1,8 @@
+smartapi-python
+pyotp
+requests
+pandas
+pyarrow
+tqdm
+logzero
+websocket-client
