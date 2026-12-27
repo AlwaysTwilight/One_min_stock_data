@@ -1,8 +1,7 @@
 name: fetch-1min
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 */6 * * *'      # a new 5h45m slice every 6 hours; each run resumes from the done-list on Drive
+  # the 6-hourly timer was switched off on 2026-12-28 at the owner's request; it can still be started by hand
 permissions:
   contents: write
 concurrency:
